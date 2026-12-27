@@ -27,6 +27,10 @@ gain, minus the mean over 2000 reference words. No fit, no backprop. The summed 
 after the prompt ("all slots"). No word changes. If b is before 8, the slot concepts are read under the same
 push, so the operation reaches them too.
 
+![pic](pic.png)
+
+(Notice negative of ancient is more modern) 
+
 Why every slot: [VisualPathAtlas](https://github.com/anttiluode/VisualPathAtlas) wrote operations into one noun's
 slot, and FLUX ignored them, even the exact per-object change. Pushed into every slot, "ancient" paints:
 
