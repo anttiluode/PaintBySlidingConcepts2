@@ -151,7 +151,7 @@ class Synth:
 
     # ------------------------------------------------------------------ one picture
     @torch.no_grad()
-    def paint(self, prompt, block, arm, readers, seed, size, steps, compare, mode, *rest):
+    def paint(self, prompt, block, arm, readers, seed, size, steps, compare, mode, ref, use_ref, *rest):
         br, K = self.br, self.K
         knobs, slots = rest[:2 * N_KNOBS], rest[2 * N_KNOBS:]
         slots = [tuple(slots[i:i + 3]) for i in range(0, len(slots), 3)]
@@ -195,19 +195,21 @@ class Synth:
         else:
             pw, pt = cw, ct
 
+        ref = ref.convert('RGB') if (use_ref and ref is not None) else None   # FLUX.2's reference image (TinyBoss)
+
         def run(w, t):
             emb = torch.cat([w, t[:br.max_len - w.shape[0]]], 0).to(br.device, br.dtype)
             br.swap.use(br.pipe.transformer)
-            return br.pipe(prompt_embeds=emb[None], num_inference_steps=int(steps), guidance_scale=1.0,
+            return br.pipe(image=ref, prompt_embeds=emb[None], num_inference_steps=int(steps), guidance_scale=1.0,
                            height=int(size), width=int(size),
                            generator=torch.Generator(device=br.device).manual_seed(int(seed))).images[0]
         img = run(pw, pt)
-        ck = (cw_key, int(seed), int(size), int(steps))
+        ck = (cw_key, int(seed), int(size), int(steps), None if ref is None else hash(ref.tobytes()))
         if compare and ck not in self.clean_img:
             if len(self.clean_img) > 32:
                 self.clean_img.clear()
             self.clean_img[ck] = run(cw, ct)
-        info = (f"{mode}: {scene}\nblock {block} (median |h| {med:.1f}), {arm}, readers "
+        info = (f"{mode}: {scene}" + (' (anchored to the reference image)' if ref is not None else '') + "\nblock {block} (median |h| {med:.1f}), {arm}, readers "
                 f"{[br.read_blocks[r] for r in readers]}; push |v| {np.linalg.norm(vec):.1f} = "
                 f"{np.linalg.norm(vec) / med:.2f} x median" + (f"; knobs: {', '.join(used)}" if used else '; no knobs')
                 + (f"\nnote: {'; '.join(notes)}" if notes else ''))
@@ -216,8 +218,8 @@ class Synth:
     def grid(self, words, strengths, keep, *args):
         """Negatives atlas: each word alone (or on top of the current knobs) at each strength, same scene and seed.
         Yields the gallery as it fills, row by row."""
-        base, knobs = list(args[:9]), list(args[9:9 + 2 * N_KNOBS])
-        rest = args[9 + 2 * N_KNOBS:]
+        base, knobs = list(args[:11]), list(args[11:11 + 2 * N_KNOBS])
+        rest = args[11 + 2 * N_KNOBS:]
         base[7] = False                                  # no separate clean picture per cell
         ws = [w.strip() for w in words.replace('\n', ';').split(';') if w.strip()]
         ss = [float(x) for x in strengths.split(',') if x.strip()]
@@ -264,6 +266,11 @@ def ui(sy):
                     size = gr.Dropdown([384, 512, 768], value=512, label='Size')
                     steps = gr.Slider(2, 8, value=4, step=1, label='Steps')
                 compare = gr.Checkbox(True, label='Show the clean picture too')
+                with gr.Accordion('Reference image (keeps identity and layout, as in TinyBoss)', open=False):
+                    use_ref = gr.Checkbox(False, label='Anchor to the reference image')
+                    ref = gr.Image(label='reference: upload one, or use the current picture', type='pil',
+                                   sources=['upload', 'clipboard'], height=220)
+                    freeze = gr.Button('Use the current picture as reference')
                 go = gr.Button('Paint', variant='primary')
             with gr.Column(scale=2):
                 with gr.Row():
@@ -279,12 +286,13 @@ def ui(sy):
                     ggo = gr.Button('Paint the atlas')
                     gal = gr.Gallery(label='rows: words, columns: strengths', columns=5, height='auto',
                                      object_fit='contain')
-        inputs = [prompt, block, arm, readers, seed, size, steps, compare, mode] + knobs + slot_in
+        inputs = [prompt, block, arm, readers, seed, size, steps, compare, mode, ref, use_ref] + knobs + slot_in
         outs = [clean, out, info]
         go.click(sy.paint, inputs, outs)
         for c in knobs[1::2] + [block] + slot_in[2::3]:
             c.release(sy.paint, inputs, outs)
-        for c in [arm, readers, compare, seed]:
+        freeze.click(lambda im: (im, True), out, [ref, use_ref])
+        for c in [arm, readers, compare, seed, use_ref]:
             c.change(sy.paint, inputs, outs)
         for c in [prompt] + knobs[0::2] + slot_in[0::3] + slot_in[1::3]:
             c.submit(sy.paint, inputs, outs)

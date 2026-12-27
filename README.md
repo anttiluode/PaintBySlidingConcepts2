@@ -63,3 +63,22 @@ Checked on a neutral scene (prompt "a lighthouse beside the sea", no slot says a
   back to its default lighthouse, rather than an ancient↔modern axis.
 - night works both ways round: +1 a lit lamp at dusk, +2 full night.
 - −time gives a coherent change (a red-and-white lighthouse at sunset); most +2 pushes break the scene.
+
+## Reference image (from TinyBoss)
+
+FLUX.2 klein can take a reference image next to the prompt embeddings (`image=ref`), which
+[TinyBoss](https://github.com/anttiluode/TinyBoss) uses to keep faces and rooms across shots. The panel
+"Reference image" takes an upload, or the current picture ("Use the current picture as reference"); the clean
+picture is painted with the same reference, so the comparison stays fair.
+
+![anchor test](anchor_test.jpg)
+
+*Row 1: free, ancient 0 / 1 / 1.5 / 2, night 1.5. Row 2: the same, anchored to row 1's clean picture. Row 3:
+anchored to a TinyBoss frame ("a bearded man and two blonde women in a white kitchen"): knobs off, ancient 1,
+ancient 2, night 1.5, underwater 1.5.*
+
+- Anchored to an exact copy of the scene, the picture freezes: ancient does nothing up to 2; only night still acts
+  (dusk light).
+- Anchored to an outside picture, knobs still act: ancient 2 makes the room old and the man older and grey. Identity
+  holds only loosely; with knobs off the man was dropped altogether.
+- About 5 s a picture anchored; about 23 s with a large (1024x576) reference.
