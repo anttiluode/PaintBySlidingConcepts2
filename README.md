@@ -49,3 +49,17 @@ usually lost. "ancient" works well; "underwater" and "snow" mostly change mood o
 The encoder runs in 4-bit (NF4), cut to the 28 blocks FLUX reads, so it and FLUX stay on the card together
 (about 11 GB). The 4-bit encoder shifts what FLUX reads slightly. `--swap` uses the bf16 encoder, with the two
 models taking turns on the card; that needs more than 24 GB of RAM to be quick.
+
+## Negatives atlas
+
+The app's "Negatives atlas" panel paints one word per row at strengths −2…+2, on the current scene and seed.
+
+Checked on a neutral scene (prompt "a lighthouse beside the sea", no slot says ancient, block 7, seed 11):
+
+![negatives atlas](negatives_lighthouse.jpg)
+
+- −ancient here does not make things modern: it shrinks and removes the lighthouse, and −modern does the same.
+  So the "modern" in the picture above is most likely the ancient *slot* being cancelled, letting the model fall
+  back to its default lighthouse, rather than an ancient↔modern axis.
+- night works both ways round: +1 a lit lamp at dusk, +2 full night.
+- −time gives a coherent change (a red-and-white lighthouse at sunset); most +2 pushes break the scene.

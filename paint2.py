@@ -213,6 +213,23 @@ class Synth:
                 + (f"\nnote: {'; '.join(notes)}" if notes else ''))
         return (self.clean_img.get(ck) if compare else None), img, info
 
+    def grid(self, words, strengths, keep, *args):
+        """Negatives atlas: each word alone (or on top of the current knobs) at each strength, same scene and seed.
+        Yields the gallery as it fills, row by row."""
+        base, knobs = list(args[:9]), list(args[9:9 + 2 * N_KNOBS])
+        rest = args[9 + 2 * N_KNOBS:]
+        base[7] = False                                  # no separate clean picture per cell
+        ws = [w.strip() for w in words.replace('\n', ';').split(';') if w.strip()]
+        ss = [float(x) for x in strengths.split(',') if x.strip()]
+        cells = []
+        for w in ws:
+            for st in ss:
+                k = list(knobs) if keep else [x for _ in range(N_KNOBS) for x in ('', 0.0)]
+                k[-2:] = [w, st]                         # the grid word takes the last knob
+                _, img, _ = self.paint(*base, *k, *rest)
+                cells.append((img, f'{w} {st:+g}'))
+                yield cells
+
 
 def ui(sy):
     import gradio as gr
@@ -253,6 +270,15 @@ def ui(sy):
                     clean = gr.Image(label='clean', type='pil')
                     out = gr.Image(label='with knobs', type='pil')
                 info = gr.Textbox(label='', lines=2, interactive=False)
+                with gr.Accordion('Negatives atlas: one word per row, pushed both ways', open=True):
+                    gwords = gr.Textbox('ancient; modern; night; time', label='Words (separate with ; or new lines; '
+                                        'word,word and pos|neg work too)')
+                    with gr.Row():
+                        gstr = gr.Textbox('-2, -1, 0, 1, 2', label='Strengths')
+                        gkeep = gr.Checkbox(False, label='on top of my knobs (else the word alone)')
+                    ggo = gr.Button('Paint the atlas')
+                    gal = gr.Gallery(label='rows: words, columns: strengths', columns=5, height='auto',
+                                     object_fit='contain')
         inputs = [prompt, block, arm, readers, seed, size, steps, compare, mode] + knobs + slot_in
         outs = [clean, out, info]
         go.click(sy.paint, inputs, outs)
@@ -262,6 +288,8 @@ def ui(sy):
             c.change(sy.paint, inputs, outs)
         for c in [prompt] + knobs[0::2] + slot_in[0::3] + slot_in[1::3]:
             c.submit(sy.paint, inputs, outs)
+        gstr.change(lambda t: gr.update(columns=max(1, len([x for x in t.split(',') if x.strip()]))), gstr, gal)
+        ggo.click(sy.grid, [gwords, gstr, gkeep] + inputs, gal)
         mode.change(lambda m: (gr.update(visible=m == 'slots'), gr.update(visible=m == 'prompt')), mode,
                     [slot_box, prompt]).then(sy.paint, inputs, outs)
     return app
